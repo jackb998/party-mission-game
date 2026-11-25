@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customize - {{ event.name }}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            background: #f4f5fb;
+            color: #333;
+        }
+        .navbar {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 12px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .navbar-left { color: white; font-weight: bold; font-size: 18px; }
+        .navbar-right { display: flex; gap: 8px; flex-wrap: wrap; }
+        .navbar-right a {
+            color: white;
+            text-decoration: none;
+            background: rgba(255,255,255,0.2);
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        .navbar-right a.active { background: rgba(255,255,255,0.45); }
+        .wrap { max-width: 860px; margin: 0 auto; padding: 15px; }
+        .messages {
+            background: #c8e6c9;
+            color: #2e7d32;
+            padding: 12px 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border-left: 4px solid #2e7d32;
+        }
+        .messages p { margin: 4px 0; }
+        section {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+            padding: 18px;
+            margin-bottom: 18px;
+        }
+        h2 { margin: 0 0 6px 0; font-size: 20px; }
+        .hint { color: #777; font-size: 13px; margin: 0 0 14px 0; }
+        label { display: block; font-weight: bold; font-size: 13px; margin: 10px 0 4px 0; color: #555; }
+        input[type="text"], input[type="number"], select, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 15px;
+            font-family: inherit;
+        }
+        textarea { min-height: 70px; resize: vertical; }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: #667eea; }
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        button.danger { background: #f44336; }
+        button.light { background: #eee; color: #444; }
+        .themes { display: flex; gap: 8px; flex-wrap: wrap; }
+        .themes label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0;
+            padding: 8px 12px;
+            border: 2px solid #ddd;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: normal;
+            color: #333;
+        }
+        .themes input:checked + span { font-weight: bold; }
+        .modes label { display: flex; align-items: center; gap: 8px; font-weight: normal; color: #333; margin: 6px 0; }
+        .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+        .row form { margin: 0; }
+        .row .grow { flex: 1; }
+        .row select { width: 110px; flex: none; }
+        .add-box { background: #f0f0ff; border-radius: 8px; padding: 12px; margin-top: 14px; }
+        details { margin-top: 10px; }
+        summary { cursor: pointer; font-weight: bold; color: #667eea; }
+        .team { border: 1px solid #e3e3ee; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+        .team h3 { margin: 0 0 10px 0; font-size: 16px; color: #764ba2; }
+        .gm { border-top: 1px dashed #ddd; padding-top: 10px; margin-top: 10px; }
+        .gm .two { display: flex; gap: 8px; }
+        .gm .two > div { flex: 1; }
+        .actions { display: flex; gap: 8px; margin-top: 8px; }
+        @media (max-width: 600px) {
+            .row { flex-wrap: wrap; }
+            .row select { width: 100%; }
+            .gm .two { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="navbar">
+    <div class="navbar-left">⚙️ {{ event.name }} · code {{ event.code }}</div>
+    <div class="navbar-right">
+        <a href="{{ url_for('index') }}">🏠 Home</a>
+        <a href="{{ url_for('dashboard') }}">📊 Dashboard</a>
+        <a href="{{ url_for('pictures') }}">📸 Pictures</a>
+        <a href="{{ url_for('leaderboard') }}">🏆 Leaderboard</a>
+        <a href="{{ url_for('host_editor') }}" class="active">⚙️ Customize</a>
+        <a href="{{ url_for('logout') }}">🚪 Logout</a>
+    </div>
+</div>
+
+<div class="wrap">
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            <div class="messages">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>
+        {% endif %}
+    {% endwith %}
+
+    <section id="settings">
+        <h2>🎨 Game settings</h2>
+        <p class="hint">Name, theme and game modes. Players see the change the next time they open a page.</p>
+        <form method="POST" action="{{ url_for('host_settings') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="gname">Game name</label>
+            <input type="text" id="gname" name="name" value="{{ event.name }}" maxlength="60">
+            <label>Theme</label>
+            <div class="themes">
+                {% for key, t in themes.items() %}
+                <label><input type="radio" name="theme" value="{{ key }}" {% if key == event.theme %}checked{% endif %}><span>{{ t.icon }} {{ t.label }}</span></label>
+                {% endfor %}
+            </div>
+            <label>Game modes</label>
+            <div class="modes">
+                {% for key, label in offered_features.items() %}
+                <label><input type="checkbox" name="features" value="{{ key }}" {% if key in event.features %}checked{% endif %}> {{ label }}</label>
+                {% endfor %}
+            </div>
+            <div class="actions"><button type="submit">Save settings</button></div>
+        </form>
+    </section>
+
+    <section id="missions">
+        <h2>📋 Individual missions ({{ missions|length }})</h2>
+        <p class="hint">Each player gets 5 random missions from this list: 3 easy, 1 medium, 1 hard.</p>
+        <div class="add-box">
+            <form method="POST" action="{{ url_for('host_mission_add') }}" class="row">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="name" class="grow" placeholder="New mission, e.g. Take a selfie with the cake" maxlength="200" required>
+                <select name="difficulty">
+                    {% for d in difficulties %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
+                </select>
+                <button type="submit">Add</button>
+            </form>
+            <form method="POST" action="{{ url_for('host_mission_defaults') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="light">➕ Add the default {{ event.theme }} missions</button>
+            </form>
+        </div>
+        <details>
+            <summary>Edit the list</summary>
+            {% for m in missions %}
+            <div class="row" style="margin-top:8px;">
+                <form method="POST" action="{{ url_for('host_mission_update', mission_id=m[0]) }}" class="row grow" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="text" name="name" class="grow" value="{{ m[1] }}" maxlength="200" required>
+                    <select name="difficulty">
+                        {% for d in difficulties %}<option value="{{ d }}" {% if d == m[2] %}selected{% endif %}>{{ d }}</option>{% endfor %}
+                    </select>
+                    <button type="submit" class="light">Save</button>
+                </form>
+                <form method="POST" action="{{ url_for('host_mission_delete', mission_id=m[0]) }}" onsubmit="return confirm('Delete this mission? Players who got it lose it too.')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="danger">🗑️</button>
+                </form>
+            </div>
+            {% else %}
+            <p class="hint">No missions yet.</p>
+            {% endfor %}
+        </details>
+    </section>
+
+    <section id="group">
+        <h2>👥 Group missions</h2>
+        <p class="hint">Teams (or tables) and the challenges they complete together. A riddle needs at least one accepted answer: players type their answer, and points are given only if it matches.</p>
+        {% for team in groups %}
+        <div class="team">
+            <h3>{{ team.table }}</h3>
+            {% for gm in team.missions %}
+            <div class="gm">
+                <form method="POST" action="{{ url_for('host_group_update', mission_id=gm.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="two">
+                        <div><label>Team / table</label><input type="text" name="table_name" value="{{ team.table }}" maxlength="60" required></div>
+                        <div><label>Points</label><input type="number" name="points" value="{{ gm.points }}" min="1" max="100"></div>
+                    </div>
+                    <label>Mission</label>
+                    <input type="text" name="name" value="{{ gm.name }}" maxlength="200" required>
+                    <label>Riddle (optional)</label>
+                    <textarea name="riddle" maxlength="500">{{ gm.riddle }}</textarea>
+                    <label>Accepted answers (one per line, only for riddles)</label>
+                    <textarea name="accepted">{{ gm.accepted|join('\n') }}</textarea>
+                    <div class="actions"><button type="submit" class="light">Save</button></div>
+                </form>
+                <form method="POST" action="{{ url_for('host_group_delete', mission_id=gm.id) }}" onsubmit="return confirm('Delete this group mission?')" style="margin-top:6px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="danger">🗑️ Delete</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="hint">No group missions yet.</p>
+        {% endfor %}
+        <div class="add-box">
+            <strong>Add a group mission</strong>
+            <form method="POST" action="{{ url_for('host_group_add') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="gm two" style="border:none; padding:0; margin:0;">
+                    <div><label>Team / table</label><input type="text" name="table_name" placeholder="Table 5" maxlength="60" required></div>
+                    <div><label>Points</label><input type="number" name="points" value="5" min="1" max="100"></div>
+                </div>
+                <label>Mission</label>
+                <input type="text" name="name" placeholder="Build a human pyramid for a photo" maxlength="200" required>
+                <label>Riddle (optional)</label>
+                <textarea name="riddle" maxlength="500"></textarea>
+                <label>Accepted answers (one per line, only for riddles)</label>
+                <textarea name="accepted"></textarea>
+                <div class="actions"><button type="submit">Add</button></div>
+            </form>
+        </div>
+    </section>
+
+    <section id="questions">
+        <h2>❓ Tie-break questions ({{ questions|length }})</h2>
+        <p class="hint">Shown on the leaderboard when the top players are tied.</p>
+        {% for q in questions %}
+        <div class="row">
+            <div class="grow"><strong>{{ q[1] }}</strong><br><span class="hint" style="margin:0;">Answer: {{ q[2] }}</span></div>
+            <form method="POST" action="{{ url_for('host_question_delete', question_id=q[0]) }}" onsubmit="return confirm('Delete this question?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="danger">🗑️</button>
+            </form>
+        </div>
+        {% endfor %}
+        <div class="add-box">
+            <form method="POST" action="{{ url_for('host_question_add') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label>Question</label>
+                <input type="text" name="question" maxlength="200" required>
+                <label>Answer</label>
+                <input type="text" name="answer" maxlength="100" required>
+                <div class="actions"><button type="submit">Add question</button></div>
+            </form>
+        </div>
+    </section>
+</div>
+
+</body>
+</html>

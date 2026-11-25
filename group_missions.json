@@ -52,9 +52,24 @@
         "name": "Solve a short Christmas riddle together",
         "points": 5,
         "riddle": "I'm full of cheer but never drink,\nI stand tall but never walk,\nI wear lights like jewelry,\nWhat am I?",
-        "answer": "A Christmas Tree! 🎄",
+        "answer": "A Christmas Tree",
         "themes": [
           "christmas"
+        ],
+        "accepted": [
+          "A Christmas Tree",
+          "Christmas tree",
+          "Xmas tree",
+          "Tree",
+          "Sapin",
+          "Sapin de Noel",
+          "Arbre de Noel",
+          "Albero di Natale",
+          "Albero",
+          "Weihnachtsbaum",
+          "Tannenbaum",
+          "Arbol de Navidad",
+          "Arvore de Natal"
         ]
       },
       {
