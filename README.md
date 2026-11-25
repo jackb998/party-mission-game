@@ -29,6 +29,13 @@ Anyone can create a game in a few seconds: pick a theme, the game modes and a ho
 You get a **6-character code** and a link to share. Guests join by typing the code (or opening the link) and entering their name.
 Every game is completely separate: its own players, missions, photos and scores.
 
+### ⚙️ Make it yours
+The host has a **Customize** page to change, at any time:
+- the game name, theme and active game modes
+- the individual missions (add, edit, delete, or add the defaults of a theme)
+- the group missions: teams/tables, points, and optional riddles with the answers you accept
+- the tie-break questions shown on the leaderboard
+
 ### 🕹️ Game Modes
 The host picks which games to activate:
 - **📋 Individual Missions** — each player gets a unique set of missions to complete
@@ -76,6 +83,8 @@ To try it from a phone on the same Wi-Fi, listen on the network (this turns the 
 HOST=0.0.0.0 PORT=5001 python app.py
 ```
 
+Run the tests with `python -m unittest discover -s tests`.
+
 Optional environment variables: `SECRET_KEY` (session signing key), `DB_PATH` (SQLite file) and `UPLOAD_FOLDER` (photo folder).
 
 ### 5. Open in browser
@@ -88,8 +97,9 @@ Optional environment variables: `SECRET_KEY` (session signing key), `DB_PATH` (S
 
 ```
 ├── app.py                  # Main Flask application
-├── missions.json           # Mission packs (tagged by theme)
-├── group_missions.json     # Group/team missions (optionally tagged by theme)
+├── missions.json           # Default missions (tagged by theme), copied into each new game
+├── group_missions.json     # Default group missions and riddles, copied into each new game
+├── tests/test_app.py       # Functional tests
 ├── render.yaml             # Render.com deployment config
 ├── requirements.txt        # Python dependencies
 ├── static/

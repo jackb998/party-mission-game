@@ -1,0 +1,14 @@
+{# Colours of the game's theme, included at the end of <head> on player pages #}
+{% set palettes = {
+    'christmas': ('linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)', 'linear-gradient(135deg, #e74c3c 0%, #c0392b 100%)', '#c0392b'),
+    'birthday': ('linear-gradient(135deg, #ff6b9d 0%, #c44dff 50%, #6e3aff 100%)', 'linear-gradient(135deg, #ff6b9d 0%, #c44dff 100%)', '#c44dff'),
+    'halloween': ('linear-gradient(135deg, #1a1a1a 0%, #2d1b4e 50%, #0d0d0d 100%)', 'linear-gradient(135deg, #ff6a00 0%, #ee0979 100%)', '#ee6a00'),
+    'party': ('linear-gradient(135deg, #667eea 0%, #764ba2 100%)', 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', '#667eea')
+} %}
+{% set p = palettes.get(event.theme, palettes['party']) %}
+<style>
+    body { background: {{ p[0] }} !important; background-attachment: fixed !important; }
+    .start-btn, .add-btn, .btn:not(.secondary),
+    form button[type="submit"]:not([style]):not(.player-pick):not(.remove-btn) { background: {{ p[1] }} !important; }
+    .player-list li.selected, input:focus, select:focus { border-color: {{ p[2] }} !important; }
+</style>

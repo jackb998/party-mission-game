@@ -65,6 +65,7 @@
         .btn.secondary { background: #eee; color: #444; }
         .note { color: #888; font-size: 13px; margin-top: 18px; }
     </style>
+    {% include '_theme.html' %}
 </head>
 <body>
 <div class="container">
@@ -80,6 +81,7 @@
 
     <a class="btn" href="{{ url_for('index') }}">▶️ Play</a>
     <a class="btn secondary" href="{{ url_for('dashboard') }}">📊 Host dashboard</a>
+    <a class="btn secondary" href="{{ url_for('host_editor') }}">⚙️ Customize missions and questions</a>
 
     <p class="note">Keep your host password safe: you need it to open the dashboard from another device.</p>
 </div>

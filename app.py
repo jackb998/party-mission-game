@@ -38,6 +38,12 @@ FEATURES = {
 }
 DEFAULT_FEATURES = ['missions', 'group_missions']
 
+TIEBREAK_QUESTIONS = [
+    {'question': "How many continents are there?", 'answer': "7"},
+    {'question': "What is the chemical symbol for gold?", 'answer': "Au"},
+    {'question': "In which year did humans first land on the Moon?", 'answer': "1969"},
+]
+
 CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # no 0/O/1/I
 CODE_LENGTH = 6
 POINTS = {'easy': 5, 'medium': 7, 'hard': 10}
@@ -68,14 +74,29 @@ def load_json(filename, default):
 GROUP_MISSIONS_ALL = load_json('group_missions.json', [])
 
 
-def get_group_missions(theme):
-    """Group missions for a theme: missions without a 'themes' key fit every theme."""
-    result = []
+def default_group_missions(theme):
+    """Seed data: group missions of the JSON file that fit the theme (no 'themes' key = every theme)."""
+    rows = []
     for table in GROUP_MISSIONS_ALL:
-        missions = [m for m in table['missions'] if theme in m.get('themes', list(THEMES))]
-        if missions:
-            result.append({'table': table['table'], 'missions': missions})
-    return result
+        for m in table['missions']:
+            if theme in m.get('themes', list(THEMES)):
+                rows.append((table['table'], m['id'], m['name'], m['points'], m.get('riddle', ''),
+                             '\n'.join(m.get('accepted', []))))
+    return rows
+
+
+def get_group_missions():
+    """Group missions of the current event grouped by team/table, as the host set them."""
+    conn = get_db_conn()
+    rows = conn.execute("SELECT table_name, id, name, points, riddle, accepted FROM group_missions "
+                        "WHERE event_code=? ORDER BY table_name COLLATE NOCASE, id", (g.code,)).fetchall()
+    conn.close()
+    groups = {}
+    for table, mid, name, points, riddle, accepted in rows:
+        groups.setdefault(table, []).append({
+            'id': mid, 'name': name, 'points': points, 'riddle': riddle or '',
+            'accepted': [a for a in (accepted or '').split('\n') if a.strip()]})
+    return [{'table': t, 'missions': ms} for t, ms in groups.items()]
 
 
 def normalize_answer(text):
@@ -91,26 +112,16 @@ def normalize_answer(text):
     return text
 
 
-def check_riddle_answer(user_answer, correct_answer="A Christmas Tree"):
-    """Check a riddle answer (fuzzy, multilingual) - used by the Christmas riddle."""
+def check_riddle_answer(user_answer, accepted):
+    """True if the answer equals, or contains, one of the answers the host accepts."""
     user_norm = normalize_answer(user_answer)
     if not user_norm:
         return False
-
-    accepted_answers = [
-        "christmas tree", "xmas tree", "a christmas tree", "the christmas tree", "tree",
-        "sapin", "sapin de noel", "un sapin", "le sapin", "sapin de noël", "arbre de noel", "arbre de noël",
-        "albero di natale", "albero", "lalbero di natale",
-        "weihnachtsbaum", "tannenbaum",
-        "arbol de navidad", "árbol de navidad",
-        "arvore de natal", "árvore de natal"
-    ]
-    accepted_normalized = [normalize_answer(ans) for ans in accepted_answers]
-    if user_norm in accepted_normalized:
-        return True
-
-    keywords = ["tree", "sapin", "albero", "baum", "arbol", "arvore", "tannen", "weihnacht", "christmas", "noel", "natal", "natale", "navidad"]
-    return any(kw in user_norm for kw in keywords)
+    for answer in accepted or []:
+        answer_norm = normalize_answer(answer)
+        if answer_norm and (user_norm == answer_norm or (len(answer_norm) >= 4 and answer_norm in user_norm)):
+            return True
+    return False
 
 
 # ==================== DATABASE ====================
@@ -138,7 +149,33 @@ def init_db():
             theme TEXT NOT NULL,
             features TEXT NOT NULL,
             host_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            group_seeded INTEGER NOT NULL DEFAULT 0,
+            questions_seeded INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+    existing = [r[1] for r in c.execute("PRAGMA table_info(events)").fetchall()]
+    for column in ('group_seeded', 'questions_seeded'):
+        if column not in existing:
+            c.execute(f"ALTER TABLE events ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS group_missions (
+            event_code TEXT NOT NULL,
+            id INTEGER NOT NULL,
+            table_name TEXT NOT NULL,
+            name TEXT NOT NULL,
+            points INTEGER NOT NULL DEFAULT 5,
+            riddle TEXT DEFAULT '',
+            accepted TEXT DEFAULT '',
+            PRIMARY KEY (event_code, id)
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS tiebreak_questions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_code TEXT NOT NULL,
+            question TEXT NOT NULL,
+            answer TEXT NOT NULL
         )
     """)
     c.execute("""
@@ -208,8 +245,25 @@ def init_db():
     c.execute("CREATE INDEX IF NOT EXISTS idx_gsub_event ON group_submissions (event_code, participant)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_guess_event ON talent_guesses (event_code, guesser)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_mission_event ON missions (event_code)")
+    # Games created before the host could edit contents get the defaults once.
+    for code, theme in c.execute("SELECT code, theme FROM events WHERE group_seeded=0").fetchall():
+        seed_group_missions(conn, code, theme)
+    for (code,) in c.execute("SELECT code FROM events WHERE questions_seeded=0").fetchall():
+        seed_tiebreak_questions(conn, code)
     conn.commit()
     conn.close()
+
+
+def seed_group_missions(conn, code, theme):
+    conn.executemany("INSERT OR IGNORE INTO group_missions (event_code, table_name, id, name, points, riddle, accepted) "
+                     "VALUES (?,?,?,?,?,?,?)", [(code,) + row for row in default_group_missions(theme)])
+    conn.execute("UPDATE events SET group_seeded=1 WHERE code=?", (code,))
+
+
+def seed_tiebreak_questions(conn, code):
+    conn.executemany("INSERT INTO tiebreak_questions (event_code, question, answer) VALUES (?,?,?)",
+                     [(code, q['question'], q['answer']) for q in TIEBREAK_QUESTIONS])
+    conn.execute("UPDATE events SET questions_seeded=1 WHERE code=?", (code,))
 
 
 def get_event(code):
@@ -242,9 +296,11 @@ def seed_event_missions(cursor, code, theme):
         {"name": "Dance with someone", "difficulty": "easy", "themes": ["party"]},
         {"name": "Make a funny video", "difficulty": "medium", "themes": ["party"]},
     ])
+    have = {r[0] for r in cursor.execute("SELECT name FROM missions WHERE event_code=?", (code,)).fetchall()}
     rows = [(code, m['name'], m.get('difficulty', 'easy'))
-            for m in missions if theme in m.get('themes', ['party'])]
+            for m in missions if theme in m.get('themes', ['party']) and m['name'] not in have]
     cursor.executemany("INSERT INTO missions (event_code, name, difficulty) VALUES (?,?,?)", rows)
+    return len(rows)
 
 
 def load_secret_key():
@@ -477,6 +533,8 @@ def create_event():
                  (code, name, theme, json.dumps(features), generate_password_hash(password),
                   datetime.datetime.now().isoformat()))
     seed_event_missions(conn.cursor(), code, theme)
+    seed_group_missions(conn, code, theme)
+    seed_tiebreak_questions(conn, code)
     conn.commit()
     conn.close()
 
@@ -691,7 +749,7 @@ def autosave_group_mission():
                   (1 if completed else 0, riddle_answer, row[0]))
     else:
         mission_name = ""
-        for tm in get_group_missions(g.event['theme']):
+        for tm in get_group_missions():
             if tm['table'] == table:
                 for m in tm['missions']:
                     if m['id'] == mission_id:
@@ -825,7 +883,7 @@ def group_missions():
         return redirect(url_for('index'))
     sset('current_user', name)
 
-    groups = get_group_missions(g.event['theme'])
+    groups = get_group_missions()
     if force_select:
         table = clean_text(request.form.get('table', ''), 60)
     else:
@@ -887,7 +945,7 @@ def submit_group_missions():
         return redirect(url_for('group_missions'))
 
     valid_ids = set()
-    for tm in get_group_missions(g.event['theme']):
+    for tm in get_group_missions():
         if tm['table'] == table:
             valid_ids = {m['id'] for m in tm['missions']}
 
@@ -964,9 +1022,9 @@ def event_score_rows(c):
     return participants
 
 
-def group_mission_info(theme):
+def group_mission_info():
     info = {}
-    for tm in get_group_missions(theme):
+    for tm in get_group_missions():
         for m in tm['missions']:
             info[(tm['table'], m['id'])] = m
     return info
@@ -1015,17 +1073,17 @@ def dashboard():
                 'mission_name': missions.get(mission_id, {}).get('name', 'Unknown')
             }
 
-    group_info = group_mission_info(g.event['theme'])
+    group_info = group_mission_info()
     for participant, table_name, mission_id, mission_name, completed, riddle_answer, photo_filename in group_submissions:
         if participant not in participant_data:
             continue
         mission = group_info.get((table_name, mission_id), {})
         points = mission.get('points', 0)
-        has_riddle = 'riddle' in mission
+        has_riddle = bool(mission.get('riddle'))
 
         riddle_correct = None
         if has_riddle:
-            riddle_correct = check_riddle_answer(riddle_answer) if riddle_answer else False
+            riddle_correct = check_riddle_answer(riddle_answer, mission['accepted'])
             if completed and riddle_correct:
                 participant_data[participant]['group_score'] += points
                 participant_data[participant]['total_score'] += points
@@ -1128,11 +1186,6 @@ def erase_all_data():
 
 # ==================== LEADERBOARD ====================
 
-TIEBREAK_QUESTIONS = [
-    {'question': "How many continents are there?", 'answer': "7"},
-    {'question': "What is the chemical symbol for gold?", 'answer': "Au"},
-    {'question': "In which year did humans first land on the Moon?", 'answer': "1969"},
-]
 
 
 @app.route('/e/<code>/leaderboard')
@@ -1159,13 +1212,13 @@ def leaderboard():
             scores[participant]['individual'] += points
             scores[participant]['missions_completed'] += 1
 
-    group_info = group_mission_info(g.event['theme'])
+    group_info = group_mission_info()
     for participant, table_name, mission_id, completed, riddle_answer in group_submissions:
         if participant in scores and completed:
             mission = group_info.get((table_name, mission_id))
             if not mission:
                 continue
-            if 'riddle' in mission and not (riddle_answer and check_riddle_answer(riddle_answer)):
+            if mission.get('riddle') and not check_riddle_answer(riddle_answer, mission['accepted']):
                 continue
             scores[participant]['group'] += mission['points']
             scores[participant]['missions_completed'] += 1
@@ -1201,10 +1254,15 @@ def leaderboard():
     }
     tshirt_data = {'labels': [r[0] for r in tshirt_results], 'votes': [r[1] for r in tshirt_results]}
 
+    conn = get_db_conn()
+    quiz_questions = [{'question': r[0], 'answer': r[1]} for r in conn.execute(
+        "SELECT question, answer FROM tiebreak_questions WHERE event_code=? ORDER BY id", (g.code,)).fetchall()]
+    conn.close()
+
     return render_template('leaderboard.html', leaderboard_data=leaderboard_data, tshirt_data=tshirt_data,
                            sorted_scores=sorted_scores, tshirt_results=tshirt_results,
                            tied_participants=tied_participants, manual_winner=manual_winner,
-                           quiz_questions=TIEBREAK_QUESTIONS)
+                           quiz_questions=quiz_questions)
 
 
 @app.route('/e/<code>/mark_winner/<participant>', methods=['POST'])
@@ -1221,6 +1279,223 @@ def clear_winner():
     spop('manual_winner')
     flash("Winner selection has been cleared.")
     return redirect(url_for('leaderboard'))
+
+
+# ==================== HOST EDITOR ====================
+
+MAX_MISSIONS = 300
+MAX_GROUP_MISSIONS = 100
+MAX_QUESTIONS = 20
+DIFFICULTIES = ('easy', 'medium', 'hard')
+
+
+def clean_multiline(value, max_len):
+    lines = [' '.join(line.split()) for line in (value or '').replace('\r', '').split('\n')]
+    return '\n'.join(line for line in lines if line)[:max_len]
+
+
+def read_int(value, low, high, default):
+    try:
+        return max(low, min(high, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def count_rows(table):
+    conn = get_db_conn()
+    n = conn.execute(f"SELECT COUNT(*) FROM {table} WHERE event_code=?", (g.code,)).fetchone()[0]
+    conn.close()
+    return n
+
+
+def read_group_form():
+    """Group mission fields from the form, or (None, error message)."""
+    table = clean_text(request.form.get('table_name', ''), 60)
+    name = clean_text(request.form.get('name', ''), 200)
+    riddle = clean_multiline(request.form.get('riddle', ''), 500)
+    accepted = [clean_text(a, 80) for a in request.form.get('accepted', '').replace('\r', '').split('\n')]
+    accepted = [a for a in accepted if a][:20]
+    if not table or not name:
+        return None, "Team name and mission text are required."
+    if riddle and not accepted:
+        return None, "A riddle needs at least one accepted answer."
+    return {'table': table, 'name': name, 'points': read_int(request.form.get('points'), 1, 100, 5),
+            'riddle': riddle, 'accepted': '\n'.join(accepted) if riddle else ''}, None
+
+
+@app.route('/e/<code>/host')
+@host_required
+def host_editor():
+    conn = get_db_conn()
+    missions = conn.execute("SELECT id, name, difficulty FROM missions WHERE event_code=? ORDER BY id", (g.code,)).fetchall()
+    questions = conn.execute("SELECT id, question, answer FROM tiebreak_questions WHERE event_code=? ORDER BY id", (g.code,)).fetchall()
+    conn.close()
+    offered = {k: v for k, v in FEATURES.items() if k != 'tshirt'}
+    return render_template('host.html', missions=missions, questions=questions, groups=get_group_missions(),
+                           themes=THEMES, offered_features=offered, difficulties=DIFFICULTIES)
+
+
+@app.route('/e/<code>/host/settings', methods=['POST'])
+@host_required
+def host_settings():
+    name = clean_text(request.form.get('name', ''), 60) or g.event['name']
+    theme = request.form.get('theme', g.event['theme'])
+    if theme not in THEMES:
+        theme = g.event['theme']
+    features = [f for f in request.form.getlist('features') if f in FEATURES and f != 'tshirt']
+    if not features:
+        flash("Keep at least one game mode on.")
+        return redirect(url_for('host_editor'))
+    conn = get_db_conn()
+    conn.execute("UPDATE events SET name=?, theme=?, features=? WHERE code=?", (name, theme, json.dumps(features), g.code))
+    conn.commit()
+    conn.close()
+    flash("Settings saved.")
+    return redirect(url_for('host_editor'))
+
+
+@app.route('/e/<code>/host/missions/add', methods=['POST'])
+@host_required
+def host_mission_add():
+    name = clean_text(request.form.get('name', ''), 200)
+    difficulty = request.form.get('difficulty', 'easy')
+    if not name or difficulty not in DIFFICULTIES:
+        flash("Write the mission and pick a difficulty.")
+    elif count_rows('missions') >= MAX_MISSIONS:
+        flash(f"A game can have at most {MAX_MISSIONS} missions.")
+    else:
+        conn = get_db_conn()
+        conn.execute("INSERT INTO missions (event_code, name, difficulty) VALUES (?,?,?)", (g.code, name, difficulty))
+        conn.commit()
+        conn.close()
+        flash("Mission added. Players who already have their missions keep them.")
+    return redirect(url_for('host_editor') + '#missions')
+
+
+@app.route('/e/<code>/host/missions/<int:mission_id>/update', methods=['POST'])
+@host_required
+def host_mission_update(mission_id):
+    name = clean_text(request.form.get('name', ''), 200)
+    difficulty = request.form.get('difficulty', 'easy')
+    if name and difficulty in DIFFICULTIES:
+        conn = get_db_conn()
+        conn.execute("UPDATE missions SET name=?, difficulty=? WHERE id=? AND event_code=?", (name, difficulty, mission_id, g.code))
+        conn.execute("UPDATE submissions SET points=? WHERE event_code=? AND mission_id=?",
+                     (POINTS[difficulty], g.code, mission_id))
+        conn.commit()
+        conn.close()
+        flash("Mission saved.")
+    return redirect(url_for('host_editor') + '#missions')
+
+
+@app.route('/e/<code>/host/missions/<int:mission_id>/delete', methods=['POST'])
+@host_required
+def host_mission_delete(mission_id):
+    conn = get_db_conn()
+    conn.execute("DELETE FROM missions WHERE id=? AND event_code=?", (mission_id, g.code))
+    conn.execute("DELETE FROM submissions WHERE event_code=? AND mission_id=?", (g.code, mission_id))
+    conn.commit()
+    conn.close()
+    flash("Mission deleted.")
+    return redirect(url_for('host_editor') + '#missions')
+
+
+@app.route('/e/<code>/host/missions/defaults', methods=['POST'])
+@host_required
+def host_mission_defaults():
+    conn = get_db_conn()
+    free = MAX_MISSIONS - conn.execute("SELECT COUNT(*) FROM missions WHERE event_code=?", (g.code,)).fetchone()[0]
+    added = 0
+    if free > 0:
+        added = seed_event_missions(conn.cursor(), g.code, g.event['theme'])
+        if added > free:  # stay under the cap
+            conn.execute("DELETE FROM missions WHERE event_code=? AND id IN (SELECT id FROM missions WHERE event_code=? ORDER BY id DESC LIMIT ?)",
+                         (g.code, g.code, added - free))
+            added = free
+    conn.commit()
+    conn.close()
+    flash(f"Added {added} default {g.event['theme']} missions." if added else "No new default missions to add.")
+    return redirect(url_for('host_editor') + '#missions')
+
+
+@app.route('/e/<code>/host/group/add', methods=['POST'])
+@host_required
+def host_group_add():
+    data, error = read_group_form()
+    if error:
+        flash(error)
+    elif count_rows('group_missions') >= MAX_GROUP_MISSIONS:
+        flash(f"A game can have at most {MAX_GROUP_MISSIONS} group missions.")
+    else:
+        conn = get_db_conn()
+        new_id = conn.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM group_missions WHERE event_code=?", (g.code,)).fetchone()[0]
+        conn.execute("INSERT INTO group_missions (event_code, id, table_name, name, points, riddle, accepted) VALUES (?,?,?,?,?,?,?)",
+                     (g.code, new_id, data['table'], data['name'], data['points'], data['riddle'], data['accepted']))
+        conn.commit()
+        conn.close()
+        flash("Group mission added.")
+    return redirect(url_for('host_editor') + '#group')
+
+
+@app.route('/e/<code>/host/group/<int:mission_id>/update', methods=['POST'])
+@host_required
+def host_group_update(mission_id):
+    data, error = read_group_form()
+    if error:
+        flash(error)
+    else:
+        conn = get_db_conn()
+        old = conn.execute("SELECT table_name FROM group_missions WHERE event_code=? AND id=?", (g.code, mission_id)).fetchone()
+        if old:
+            conn.execute("UPDATE group_missions SET table_name=?, name=?, points=?, riddle=?, accepted=? WHERE event_code=? AND id=?",
+                         (data['table'], data['name'], data['points'], data['riddle'], data['accepted'], g.code, mission_id))
+            conn.execute("UPDATE group_submissions SET table_name=?, mission_name=? WHERE event_code=? AND mission_id=? AND table_name=?",
+                         (data['table'], data['name'], g.code, mission_id, old[0]))
+            conn.commit()
+            flash("Group mission saved.")
+        conn.close()
+    return redirect(url_for('host_editor') + '#group')
+
+
+@app.route('/e/<code>/host/group/<int:mission_id>/delete', methods=['POST'])
+@host_required
+def host_group_delete(mission_id):
+    conn = get_db_conn()
+    conn.execute("DELETE FROM group_missions WHERE event_code=? AND id=?", (g.code, mission_id))
+    conn.execute("DELETE FROM group_submissions WHERE event_code=? AND mission_id=?", (g.code, mission_id))
+    conn.commit()
+    conn.close()
+    flash("Group mission deleted.")
+    return redirect(url_for('host_editor') + '#group')
+
+
+@app.route('/e/<code>/host/questions/add', methods=['POST'])
+@host_required
+def host_question_add():
+    question = clean_text(request.form.get('question', ''), 200)
+    answer = clean_text(request.form.get('answer', ''), 100)
+    if not question or not answer:
+        flash("Write both the question and the answer.")
+    elif count_rows('tiebreak_questions') >= MAX_QUESTIONS:
+        flash(f"At most {MAX_QUESTIONS} tie-break questions.")
+    else:
+        conn = get_db_conn()
+        conn.execute("INSERT INTO tiebreak_questions (event_code, question, answer) VALUES (?,?,?)", (g.code, question, answer))
+        conn.commit()
+        conn.close()
+        flash("Question added.")
+    return redirect(url_for('host_editor') + '#questions')
+
+
+@app.route('/e/<code>/host/questions/<int:question_id>/delete', methods=['POST'])
+@host_required
+def host_question_delete(question_id):
+    conn = get_db_conn()
+    conn.execute("DELETE FROM tiebreak_questions WHERE id=? AND event_code=?", (question_id, g.code))
+    conn.commit()
+    conn.close()
+    flash("Question deleted.")
+    return redirect(url_for('host_editor') + '#questions')
 
 
 # ==================== PHOTOS ====================
