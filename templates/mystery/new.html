@@ -21,6 +21,7 @@
     </div>
     <div class="card">
         <h2>Guests</h2>
+        <label class="check"><input type="checkbox" id="test_run" name="test_run" value="1" {% if form.get('test_run') %}checked{% endif %}> <span><strong>Test run:</strong> only guest 1 needs a name and email. The others are made up and get no email.</span></label>
         <p class="muted">Roles are assigned at random. We store only name and email, to send invitations; emails are deleted {{ keep_days }} days after the event.</p>
         {% for i in range(max_players) %}
         <div class="guest-row">
@@ -46,14 +47,17 @@
 (function () {
     var count = document.getElementById('players');
     var rows = document.querySelectorAll('.guest-row');
+    var test = document.getElementById('test_run');
     function refresh() {
         var n = Math.max({{ min_players }}, Math.min({{ max_players }}, parseInt(count.value, 10) || {{ min_players }}));
         rows.forEach(function (row, i) {
-            row.style.display = i < n ? '' : 'none';
-            row.querySelectorAll('input').forEach(function (input) { input.required = i < n; input.disabled = i >= n; });
+            var used = i < n && !(test.checked && i > 0);
+            row.style.display = used ? '' : 'none';
+            row.querySelectorAll('input').forEach(function (input) { input.required = used; input.disabled = !used; });
         });
     }
     count.addEventListener('input', refresh);
+    test.addEventListener('change', refresh);
     refresh();
 })();
 </script>

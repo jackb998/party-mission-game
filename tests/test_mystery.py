@@ -247,6 +247,34 @@ class TestSecrets(unittest.TestCase):
         self.assertEqual(self.host.get(f'/mystery/{self.gid}/me').status_code, 403)
 
 
+class TestTestRun(unittest.TestCase):
+    """A rehearsal with one real guest and made-up others."""
+
+    def test_only_the_first_guest_needs_an_email(self):
+        host = A.app.test_client()
+        data = {k: v for k, v in form(8).items() if not (k.startswith(('name', 'email')) and k[-1] != '0')}
+        r = host.post('/mystery/new', data=dict(data, test_run='1'))
+        gid = re.search(r'/mystery/([A-Z0-9]{6})/host', r.headers['Location']).group(1)
+        rows = db("SELECT id, email, character_id FROM mystery_guests WHERE game_id=? ORDER BY id", gid)
+        self.assertEqual([bool(e) for _, e, _ in rows], [True] + [False] * 7)
+        host.post(f'/mystery/{gid}/send')
+        sent = [i for i, _, _ in rows if os.path.exists(os.path.join(OUTBOX, f'guest{i}.eml'))]
+        self.assertEqual(sent, [rows[0][0]])
+        real, fake, fake_role = rows[0][0], rows[1][0], rows[1][2]
+        page = host.post(f'/mystery/{gid}/guest/{fake}/open', follow_redirects=True).data
+        self.assertIn(f'SECRET-{fake_role};'.encode(), page)
+        self.assertEqual(host.post(f'/mystery/{gid}/guest/{real}/open').status_code, 403)
+        self.assertEqual(A.app.test_client().post(f'/mystery/{gid}/guest/{fake}/open').status_code, 302)
+
+    def test_real_games_have_no_shortcut(self):
+        host, gid = new_game(6)
+        guest = db("SELECT id FROM mystery_guests WHERE game_id=?", gid)[0][0]
+        self.assertEqual(host.post(f'/mystery/{gid}/guest/{guest}/open').status_code, 403)
+        host.post(f'/mystery/{gid}/delete-emails')  # no email left, still not a test game
+        self.assertEqual(host.post(f'/mystery/{gid}/guest/{guest}/open').status_code, 403)
+        self.assertNotIn(b"Open this guest", host.get(f'/mystery/{gid}/host').data)
+
+
 class TestRealStory(unittest.TestCase):
     PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'private', 'last_toast.json')
 

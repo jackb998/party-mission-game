@@ -2,6 +2,7 @@
 {% block title %}{{ role.name }} · {{ story.title }}{% endblock %}
 {% block header %}<h1>{{ story.title }}</h1><p class="kicker">{{ game.event_date }} at {{ game.event_time }} · {{ setting.label }}</p>{% endblock %}
 {% block content %}
+{% if game.test and hosting %}<div class="flash">Test run · <a href="{{ url_for('mystery.host', gid=game.id) }}">← back to the host page</a></div>{% endif %}
 <div class="card">
     <p>Hi {{ guest.name }}, tonight you are</p>
     <h2 style="font-size:26px;">{{ role.name }}</h2>

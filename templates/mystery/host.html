@@ -2,6 +2,7 @@
 {% block title %}Host · {{ story.title }}{% endblock %}
 {% block header %}<h1>{{ story.title }}</h1><p class="kicker">Code {{ game.id }} · {{ setting.label }} · {{ game.event_date }} at {{ game.event_time }}</p>{% endblock %}
 {% block content %}
+{% if game.test %}<div class="flash"><strong>Test run.</strong> Made-up guests get no email; you can open their pages from the list below.</div>{% endif %}
 {% if blocker %}<div class="flash"><strong>Invitations are blocked.</strong> {{ blocker }}</div>{% endif %}
 
 <div class="card">
@@ -28,8 +29,14 @@
     {% for g in guests %}
     <div style="border-top:1px solid #e2d8c3; padding:10px 0;">
         <strong>{{ g.name }}</strong> as {{ names[g.character_id] }}
-        <span class="tag">{% if g.rsvp == 'yes' %}✅ coming{% elif g.rsvp == 'no' %}❌ not coming{% elif g.send_error %}⚠️ not sent ({{ g.send_error }}){% elif g.sent_at %}✉️ sent, waiting{% else %}not sent{% endif %}</span>
-        <div class="muted">{{ g.email or 'email deleted' }}{% if g.changed_at %} · changed {{ g.changed_at }}{% endif %}</div>
+        <span class="tag">{% if g.rsvp == 'yes' %}✅ coming{% elif g.rsvp == 'no' %}❌ not coming{% elif g.send_error %}⚠️ not sent ({{ g.send_error }}){% elif g.sent_at %}✉️ sent, waiting{% elif game.test and not g.email %}test guest{% else %}not sent{% endif %}</span>
+        <div class="muted">{{ g.email or ('no email' if game.test else 'email deleted') }}{% if g.changed_at %} · changed {{ g.changed_at }}{% endif %}</div>
+        {% if game.test and not g.email %}
+        <form method="POST" action="{{ url_for('mystery.open_as', gid=game.id, guest_id=g.id) }}" style="margin:6px 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="light">Open this guest's page</button>
+        </form>
+        {% endif %}
         <details>
             <summary class="muted">Resend or replace</summary>
             <form method="POST" action="{{ url_for('mystery.resend', gid=game.id, guest_id=g.id) }}" style="margin:8px 0;">

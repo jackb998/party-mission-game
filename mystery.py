@@ -30,6 +30,9 @@ MAX_PLAYERS = 20
 ROUNDS = 3
 KEEP_EMAIL_DAYS = 7
 ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+# Stand-ins for a test run, where only the first guest is a real person.
+TEST_NAMES = ['Alex', 'Sam', 'Robin', 'Charlie', 'Jamie', 'Noor', 'Luca', 'Mika', 'Sasha', 'Jules',
+              'Toni', 'Nico', 'Ari', 'Dana', 'Kim', 'Remy', 'Sol', 'Vic', 'Yael']
 EMAIL_RE = re.compile(r'^[^@\s<>,;:"]+@[^@\s<>,;:"]+\.[A-Za-z]{2,}$')
 
 SETTINGS = {
@@ -88,8 +91,10 @@ def init_db(path):
             id TEXT PRIMARY KEY, host_hash TEXT NOT NULL, setting TEXT NOT NULL,
             event_date TEXT NOT NULL, event_time TEXT NOT NULL, culprit TEXT NOT NULL,
             host_plays INTEGER NOT NULL, round INTEGER NOT NULL DEFAULT 0,
-            revealed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+            revealed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, test INTEGER NOT NULL DEFAULT 0
         )""")
+    if 'test' not in [r[1] for r in conn.execute("PRAGMA table_info(mystery_games)")]:
+        conn.execute("ALTER TABLE mystery_games ADD COLUMN test INTEGER NOT NULL DEFAULT 0")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS mystery_guests (
             id INTEGER PRIMARY KEY AUTOINCREMENT, game_id TEXT NOT NULL, name TEXT NOT NULL,
@@ -377,8 +382,12 @@ def new():
     if not request.form.get('consent'):
         errors.append("Confirm that your guests agreed to receive the invitation.")
 
+    test_run = bool(request.form.get('test_run'))
     guests = []
     for i in range(players):
+        if test_run and i > 0:
+            guests.append((f"{TEST_NAMES[i - 1]} (test)", ''))
+            continue
         name = clean(request.form.get(f'name{i}', ''), 40)
         email = clean(request.form.get(f'email{i}', ''), 120).lower()
         if not name or not EMAIL_RE.match(email):
@@ -402,10 +411,10 @@ def new():
         gid = ''.join(secrets.choice(ID_ALPHABET) for _ in range(6))
         if not conn.execute("SELECT 1 FROM mystery_games WHERE id=?", (gid,)).fetchone():
             break
-    conn.execute("INSERT INTO mystery_games (id, host_hash, setting, event_date, event_time, culprit, host_plays, created_at) "
-                 "VALUES (?,?,?,?,?,?,?,?)",
+    conn.execute("INSERT INTO mystery_games (id, host_hash, setting, event_date, event_time, culprit, host_plays, created_at, test) "
+                 "VALUES (?,?,?,?,?,?,?,?,?)",
                  (gid, generate_password_hash(password), setting, date.isoformat(), event_time,
-                  secrets.choice(suspects), 1 if request.form.get('host_plays') else 0, now))
+                  secrets.choice(suspects), 1 if request.form.get('host_plays') else 0, now, 1 if test_run else 0))
     conn.executemany("INSERT INTO mystery_guests (game_id, name, email, character_id, consent_at) VALUES (?,?,?,?,?)",
                      [(gid, n, e, role, now) for (n, e), role in zip(guests, roles)])
     conn.commit()
@@ -502,6 +511,17 @@ def guest_of(gid, guest_id):
 def resend(gid, guest_id):
     send_to(gid, [guest_of(gid, guest_id)])
     return redirect(url_for('mystery.host', gid=gid))
+
+
+@bp.route('/<gid>/guest/<int:guest_id>/open', methods=['POST'])
+@host_required
+def open_as(gid, guest_id):
+    """Test runs only: the host looks at the page of a made-up guest (never of a real one)."""
+    game, guest = get_game(gid), guest_of(gid, guest_id)
+    if not game['test'] or guest['email']:
+        abort(403)
+    session[f"mystery_guest:{gid}"] = [guest['id'], sign(gid, guest['id'], guest['link_version'])]
+    return redirect(url_for('mystery.me', gid=gid))
 
 
 @bp.route('/<gid>/guest/<int:guest_id>/replace', methods=['POST'])
@@ -606,7 +626,7 @@ def me(gid, guest):
                            culprit_note=fill(variant['culprit_note'], game) if is_culprit else None,
                            whisper=whisper, solution=solution, suspects=suspects, cast=cast,
                            can_vote=game['round'] >= ROUNDS and not game['revealed'],
-                           keep_days=KEEP_EMAIL_DAYS)
+                           keep_days=KEEP_EMAIL_DAYS, hosting=is_host(gid))
 
 
 @bp.route('/<gid>/rsvp', methods=['POST'])
