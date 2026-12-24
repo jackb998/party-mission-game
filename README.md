@@ -36,6 +36,18 @@ The host has a **Customize** page to change, at any time:
 - the group missions: teams/tables, points, and optional riddles with the answers you accept
 - the tie-break questions shown on the leaderboard
 
+### 🕵️ Murder mystery night
+A ready-made evening for 6 to 20 players: six suspects, up to fourteen witnesses, and a killer drawn at random for every game.
+The host chooses setting, date and guests; each guest receives an email invitation and a personal link to their secret role.
+The host unlocks clues round by round, guests accuse on their phones, then comes the reveal.
+
+To run it for real on Render:
+1. Use a paid instance with a persistent disk, and set `DB_PATH` and `UPLOAD_FOLDER` to paths on that disk (invitations are blocked otherwise).
+2. Add the story as a Secret File named `last_toast.json` (it is deliberately not in this repository).
+3. Set `MAIL_USER` and `MAIL_APP_PASSWORD` (a Gmail "app password") and `MYSTERY_ADMIN_KEY` (only who knows it can create a mystery).
+
+Guest names and emails are used only for the invitations; emails are deleted 7 days after the event.
+
 ### 🕹️ Game Modes
 The host picks which games to activate:
 - **📋 Individual Missions** — each player gets a unique set of missions to complete

@@ -1,0 +1,60 @@
+{% extends 'mystery/base.html' %}
+{% block header %}<h1>New mystery night</h1><p class="kicker">{{ story.title }}</p>{% endblock %}
+{% block content %}
+<form method="POST" action="{{ url_for('mystery.new') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="card">
+        <h2>The evening</h2>
+        <label for="setting">Setting</label>
+        <select id="setting" name="setting">
+            {% for key, s in settings.items() %}<option value="{{ key }}" {% if form.get('setting') == key %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
+        </select>
+        <label for="date">Date</label>
+        <input id="date" type="date" name="date" min="{{ today }}" value="{{ form.get('date', '') }}" required>
+        <label for="time">Time</label>
+        <input id="time" type="time" name="time" value="{{ form.get('time', '19:30') }}" required>
+        <label for="players">Number of players ({{ min_players }} to {{ max_players }})</label>
+        <input id="players" type="number" name="players" min="{{ min_players }}" max="{{ max_players }}" value="{{ form.get('players', min_players) }}" required>
+        <label for="password">Host password</label>
+        <input id="password" type="password" name="password" minlength="6" autocomplete="new-password" required>
+        <label class="check"><input type="checkbox" name="host_plays" value="1" {% if form.get('host_plays') %}checked{% endif %}> <span>I'm playing too: hide the killer and everyone's secrets from me until the reveal. Add yourself to the guest list.</span></label>
+    </div>
+    <div class="card">
+        <h2>Guests</h2>
+        <p class="muted">Roles are assigned at random. We store only name and email, to send invitations; emails are deleted {{ keep_days }} days after the event.</p>
+        {% for i in range(max_players) %}
+        <div class="guest-row">
+            <label>Guest {{ i + 1 }}</label>
+            <input name="name{{ i }}" placeholder="Name" maxlength="40" value="{{ form.get('name' ~ i, '') }}">
+            <input name="email{{ i }}" type="email" placeholder="Email" maxlength="120" value="{{ form.get('email' ~ i, '') }}" style="margin-top:6px;">
+        </div>
+        {% endfor %}
+        <label class="check"><input type="checkbox" name="consent" value="1" required> <span>My guests agreed to receive this invitation by email.</span></label>
+    </div>
+    {% if key_needed %}
+    <div class="card">
+        <label for="admin_key">Creator key</label>
+        <input id="admin_key" type="password" name="admin_key" autocomplete="off" required>
+        <p class="muted">Only the owner of this website can create mystery nights: they send real emails.</p>
+    </div>
+    {% endif %}
+    <div class="card"><button type="submit">Create the mystery</button></div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+    var count = document.getElementById('players');
+    var rows = document.querySelectorAll('.guest-row');
+    function refresh() {
+        var n = Math.max({{ min_players }}, Math.min({{ max_players }}, parseInt(count.value, 10) || {{ min_players }}));
+        rows.forEach(function (row, i) {
+            row.style.display = i < n ? '' : 'none';
+            row.querySelectorAll('input').forEach(function (input) { input.required = i < n; input.disabled = i >= n; });
+        });
+    }
+    count.addEventListener('input', refresh);
+    refresh();
+})();
+</script>
+{% endblock %}

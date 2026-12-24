@@ -1,0 +1,40 @@
+{% extends 'mystery/base.html' %}
+{% block header %}<h1>📜 Host script</h1><p class="kicker">{{ story.title }} · {{ setting.label }}</p>{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Opening, read aloud</h2>
+    <p>{{ intro }}</p>
+    <p class="muted">{{ story.how_to_play }}</p>
+</div>
+{% for r in rounds %}
+<div class="card">
+    <h2>Round {{ loop.index }} · {{ r.title }}</h2>
+    <p>{{ r.narration }}</p>
+    {% if r.tip %}<p class="muted">Tip: {{ r.tip }}</p>{% endif %}
+    {% if r.clue %}<div class="secret"><strong>Public clue:</strong> {{ r.clue }}</div>
+    {% else %}<p class="muted">The clue appears here when you unlock this round.</p>{% endif %}
+</div>
+{% endfor %}
+<div class="card">
+    <h2>Final reveal</h2>
+    {% if secret %}
+        <div class="secret"><strong>The killer is {{ secret.culprit }}.</strong><p>{{ secret.solution }}</p></div>
+        <h3>Everyone's secrets</h3>
+        {% for guest_name, c in secret.roles %}
+        <details><summary>{{ guest_name }} as {{ c.name }}</summary>
+            <div class="secret"><p><strong>Secret:</strong> {{ fill(c.secret, game) }}</p><p><strong>Goal:</strong> {{ fill(c.goal, game) }}</p><p><strong>Alibi:</strong> {{ fill(c.alibi, game) }}</p></div>
+        </details>
+        {% endfor %}
+    {% elif may_see %}
+        <p>This shows the killer and every secret. Open it only if you are not playing.</p>
+        <form method="POST" action="{{ url_for('mystery.script', gid=game.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="show" value="1">
+            <button type="submit" class="danger">Show the solution and all secrets</button>
+        </form>
+    {% else %}
+        <p>You are playing, so the solution stays sealed until you press “Reveal the truth”.</p>
+    {% endif %}
+</div>
+<p class="foot"><a href="{{ url_for('mystery.host', gid=game.id) }}">← Host page</a></p>
+{% endblock %}

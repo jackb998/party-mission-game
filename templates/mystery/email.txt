@@ -1,0 +1,16 @@
+{% autoescape false %}{% if reminder %}Reminder — {% endif %}{{ story.title }}
+{{ game.event_date }} at {{ game.event_time }}
+
+Dear {{ guest.name }},
+
+{{ intro }}
+
+Your role: {{ character.name }}, {{ character.title }}
+{{ public }}
+Dress code: {{ character.dress }}
+
+Confirm and open your secret role (this link is only for you, don't forward it):
+{{ link }}
+
+Your email is deleted {{ keep_days }} days after the event.
+{% endautoescape %}

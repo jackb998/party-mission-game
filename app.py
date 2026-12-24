@@ -15,6 +15,8 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+import mystery
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.environ.get('UPLOAD_FOLDER', os.path.join(BASE_DIR, 'uploads'))
 DB_PATH = os.environ.get('DB_PATH', os.path.join(BASE_DIR, 'data.db'))
@@ -333,6 +335,8 @@ app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['PERMANENT_SESSION_LIFETIME'] = datetime.timedelta(days=30)
 app.secret_key = load_secret_key()
+app.config['DB_PATH'] = DB_PATH
+app.register_blueprint(mystery.bp)
 
 
 # ==================== EVENT CONTEXT ====================
@@ -1541,6 +1545,7 @@ def pictures():
 
 
 init_db()
+mystery.init_db(DB_PATH)
 
 if __name__ == "__main__":
     port = int(os.environ.get('PORT', 5000))

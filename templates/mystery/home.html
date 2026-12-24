@@ -1,0 +1,23 @@
+{% extends 'mystery/base.html' %}
+{% block header %}<h1>🕵️ Murder mystery night</h1><p class="kicker">A ready-made evening: roles, invitations and clues</p>{% endblock %}
+{% block content %}
+{% if not story %}
+<div class="card"><h2>Not available yet</h2><p>The story file is not installed on this server.</p></div>
+{% else %}
+<div class="card">
+    <h2>{{ story.title }}</h2>
+    <p>Six suspects, up to {{ story.characters|length }} players. The killer is drawn at random for every game.</p>
+    <a class="btn" href="{{ url_for('mystery.new') }}">Create a mystery night</a>
+</div>
+{% endif %}
+<div class="card">
+    <h2>Already hosting?</h2>
+    <form method="POST" action="{{ url_for('mystery.home') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="gid">Game code</label>
+        <input id="gid" name="gid" maxlength="12" autocomplete="off" autocapitalize="characters" required>
+        <p style="margin-top:12px;"><button type="submit" class="light">Open host page</button></p>
+    </form>
+    <p class="muted">Guests don't need this: they use the personal link in their email.</p>
+</div>
+{% endblock %}

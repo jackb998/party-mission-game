@@ -4,3 +4,5 @@ __pycache__/
 data.db
 .secret_key
 data.db.legacy-*
+private/
+outbox/

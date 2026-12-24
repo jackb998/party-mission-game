@@ -1,0 +1,97 @@
+{% extends 'mystery/base.html' %}
+{% block title %}Host · {{ story.title }}{% endblock %}
+{% block header %}<h1>{{ story.title }}</h1><p class="kicker">Code {{ game.id }} · {{ setting.label }} · {{ game.event_date }} at {{ game.event_time }}</p>{% endblock %}
+{% block content %}
+{% if blocker %}<div class="flash"><strong>Invitations are blocked.</strong> {{ blocker }}</div>{% endif %}
+
+<div class="card">
+    <h2>Invitations</h2>
+    <div class="row">
+        <form method="POST" action="{{ url_for('mystery.send', gid=game.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" {% if blocker %}disabled{% endif %}>Send invitations</button>
+        </form>
+        <form method="POST" action="{{ url_for('mystery.remind', gid=game.id) }}" onsubmit="return confirm('Send a reminder to everyone who has not declined?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="light" {% if blocker %}disabled{% endif %}>Send reminder</button>
+        </form>
+    </div>
+    <p class="muted" style="margin-top:10px;">
+        Yes: {{ guests|selectattr('rsvp', 'equalto', 'yes')|list|length }} ·
+        No: {{ guests|selectattr('rsvp', 'equalto', 'no')|list|length }} ·
+        Waiting: {{ guests|selectattr('rsvp', 'equalto', '')|list|length }}
+    </p>
+</div>
+
+<div class="card">
+    <h2>Guests</h2>
+    {% for g in guests %}
+    <div style="border-top:1px solid #e2d8c3; padding:10px 0;">
+        <strong>{{ g.name }}</strong> as {{ names[g.character_id] }}
+        <span class="tag">{% if g.rsvp == 'yes' %}✅ coming{% elif g.rsvp == 'no' %}❌ not coming{% elif g.send_error %}⚠️ not sent ({{ g.send_error }}){% elif g.sent_at %}✉️ sent, waiting{% else %}not sent{% endif %}</span>
+        <div class="muted">{{ g.email or 'email deleted' }}{% if g.changed_at %} · changed {{ g.changed_at }}{% endif %}</div>
+        <details>
+            <summary class="muted">Resend or replace</summary>
+            <form method="POST" action="{{ url_for('mystery.resend', gid=game.id, guest_id=g.id) }}" style="margin:8px 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="light" {% if blocker or not g.email %}disabled{% endif %}>Send again</button>
+            </form>
+            <form method="POST" action="{{ url_for('mystery.replace', gid=game.id, guest_id=g.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input name="name" placeholder="New guest name" maxlength="40" required>
+                <input name="email" type="email" placeholder="New guest email" maxlength="120" required style="margin-top:6px;">
+                <label class="check"><input type="checkbox" name="consent" value="1" required> <span>They agreed to receive the invitation.</span></label>
+                <button type="submit" class="light">Replace (old link stops working)</button>
+            </form>
+        </details>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="card">
+    <h2>The evening</h2>
+    <p>Round <strong>{{ game.round }}</strong> of {{ rounds }}{% if game.revealed %} · truth revealed{% endif %}</p>
+    <div class="row">
+        <a class="btn light" href="{{ url_for('mystery.script', gid=game.id) }}">📜 Host script</a>
+        {% if not game.revealed %}
+        <form method="POST" action="{{ url_for('mystery.change_round', gid=game.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="step" value="prev">
+            <button type="submit" class="light" {% if game.round == 0 %}disabled{% endif %}>◀ Back</button>
+        </form>
+        <form method="POST" action="{{ url_for('mystery.change_round', gid=game.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="step" value="next">
+            <button type="submit" {% if game.round >= rounds %}disabled{% endif %}>Unlock round {{ game.round + 1 if game.round < rounds else rounds }} ▶</button>
+        </form>
+        {% endif %}
+    </div>
+    {% if game.round >= rounds and not game.revealed %}
+    <p style="margin-top:12px;">Accusations received: {{ voted }} of {{ guests|length }}</p>
+    <form method="POST" action="{{ url_for('mystery.reveal', gid=game.id) }}" onsubmit="return confirm('Reveal the killer to everyone? This cannot be undone.')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="danger">Reveal the truth</button>
+    </form>
+    {% endif %}
+    {% if game.revealed %}
+    <div class="secret"><strong>The killer: {{ culprit }}</strong>
+        {% for name, n in votes|dictsort(by='value', reverse=true) %}<div>{{ name }}: {{ n }} accusation(s)</div>{% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>After the party</h2>
+    <p class="muted">Email addresses are also deleted automatically 7 days after the event.</p>
+    <div class="row">
+        <form method="POST" action="{{ url_for('mystery.delete_emails', gid=game.id) }}" onsubmit="return confirm('Delete all email addresses of this game?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="light">Delete email addresses</button>
+        </form>
+        <form method="POST" action="{{ url_for('mystery.delete_game', gid=game.id) }}" onsubmit="return confirm('Delete the whole game and all guest data? This cannot be undone.')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="danger">Delete the game</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

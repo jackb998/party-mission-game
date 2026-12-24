@@ -1,0 +1,78 @@
+{% extends 'mystery/base.html' %}
+{% block title %}{{ role.name }} · {{ story.title }}{% endblock %}
+{% block header %}<h1>{{ story.title }}</h1><p class="kicker">{{ game.event_date }} at {{ game.event_time }} · {{ setting.label }}</p>{% endblock %}
+{% block content %}
+<div class="card">
+    <p>Hi {{ guest.name }}, tonight you are</p>
+    <h2 style="font-size:26px;">{{ role.name }}</h2>
+    <p><em>{{ role.title }}</em></p>
+    <p>{{ role.public }}</p>
+    <p><strong>Dress code:</strong> {{ role.dress }}</p>
+    {% if guest.rsvp == 'yes' %}<p>✅ You confirmed.</p>{% elif guest.rsvp == 'no' %}<p>❌ You said you can't come.</p>{% endif %}
+    <form method="POST" action="{{ url_for('mystery.rsvp', gid=game.id) }}" class="row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" name="answer" value="yes">I'll be there</button>
+        <button type="submit" name="answer" value="no" class="light">I can't come</button>
+    </form>
+</div>
+
+{% if solution %}
+<div class="card"><h2>The truth</h2><div class="secret"><strong>The killer is {{ solution.culprit }}.</strong><p>{{ solution.text }}</p></div></div>
+{% endif %}
+
+{% if can_vote %}
+<div class="card">
+    <h2>Your accusation</h2>
+    <form method="POST" action="{{ url_for('mystery.vote', gid=game.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="suspect">Who killed him?</label>
+        <select id="suspect" name="suspect">
+            {% for id, name, title in suspects %}<option value="{{ id }}" {% if guest.vote == id %}selected{% endif %}>{{ name }}, {{ title }}</option>{% endfor %}
+        </select>
+        <p style="margin-top:12px;"><button type="submit">{% if guest.vote %}Change accusation{% else %}Accuse{% endif %}</button></p>
+    </form>
+</div>
+{% endif %}
+
+{% if clues or whisper %}
+<div class="card">
+    <h2>Clues so far</h2>
+    {% for c in clues %}<p><strong>Round {{ loop.index }}, {{ c.title }}:</strong> {{ c.text }}</p>{% endfor %}
+    {% if whisper %}<div class="secret"><strong>Only you noticed:</strong> {{ whisper }}</div>{% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Keep this to yourself</h2>
+    <details>
+        <summary>Show my secrets (check nobody is looking)</summary>
+        <div class="secret"><p><strong>Your secret:</strong> {{ role.secret }}</p></div>
+        <div class="secret"><p><strong>Your goal:</strong> {{ role.goal }}</p></div>
+        <div class="secret"><p><strong>Your alibi:</strong> {{ role.alibi }}</p></div>
+        {% if culprit_note %}<div class="secret"><p><strong>⚠️ You did it.</strong> {{ culprit_note }}</p></div>{% endif %}
+    </details>
+</div>
+
+<div class="card">
+    <h2>The story</h2>
+    <p>{{ intro }}</p>
+    <p class="muted">{{ story.how_to_play }}</p>
+    <h3>Who's in the room</h3>
+    {% for name, title, player in cast %}<p style="margin:0 0 4px 0;"><strong>{{ name }}</strong>, {{ title }} <span class="muted">({{ player }})</span></p>{% endfor %}
+</div>
+<p class="muted foot" style="color:rgba(251,247,239,0.7);">We keep your name and email only for this invitation; the email is deleted {{ keep_days }} days after the event. Don't forward your link: it opens your secrets.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+    var seen = {{ {'round': game.round, 'revealed': game.revealed == 1}|tojson }};
+    setInterval(function () {
+        if (document.hidden) return;
+        fetch('{{ url_for('mystery.state', gid=game.id) }}', {credentials: 'same-origin'})
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (s) { if (s && (s.round !== seen.round || s.revealed !== seen.revealed)) location.reload(); })
+            .catch(function () {});
+    }, 5000);
+})();
+</script>
+{% endblock %}
